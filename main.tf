@@ -51,10 +51,10 @@ provider "azurerm" {
 }
 
 data "azurerm_client_config" "current" {}
-data "azurerm_resource_group" "claim" {
+data "azurerm_resource_group" "claims" {
   name = "rg-claims-pipeline-demo"
 }
-data "azurerm_virtual_network" "claim" {
+data "azurerm_virtual_network" "claims" {
   name                = "vnet-claims-dev"
   resource_group_name = data.azurerm_resource_group.claim.name
 }
@@ -63,11 +63,11 @@ data "azurerm_subnet" "job_subnet" {
   virtual_network_name = data.azurerm_virtual_network.claim.name
   resource_group_name  = data.azurerm_resource_group.claim.name
 }
-data "azurerm_container_registry" "claim" {
+data "azurerm_container_registry" "claims" {
   name                = "acrclaimsdev"
   resource_group_name = data.azurerm_resource_group.claim.name
 }
-data "azurerm_log_analytics_workspace" "claim" {
+data "azurerm_log_analytics_workspace" "claims" {
   name                = "law-claims-dev"
   resource_group_name = data.azurerm_resource_group.claim.name
 }
