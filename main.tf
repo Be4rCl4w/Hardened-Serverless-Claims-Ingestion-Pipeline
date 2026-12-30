@@ -104,7 +104,7 @@ locals {
   }
 
   private_endpoints = {
-    kv         = { name = "kv", resource_id = azurerm_key_vault.claims.id, subresource = "vault", dns_zone = "vault" }
+    kv         = { name = "kv", resource_id = data.azurerm_key_vault.claims.id, subresource = "vault", dns_zone = "vault" }
     doc_intel  = { name = "docintel", resource_id = azurerm_cognitive_account.doc_intel.id, subresource = "account", dns_zone = "cogsvc" }
     data_blob  = { name = "stdata-blob", resource_id = azurerm_storage_account.data.id, subresource = "blob", dns_zone = "blob" }
     host_blob  = { name = "sthost-blob", resource_id = azurerm_storage_account.host.id, subresource = "blob", dns_zone = "blob" }
@@ -123,7 +123,7 @@ locals {
     app_host_queue         = { scope = azurerm_storage_account.host.id, role = "Storage Queue Data Contributor", principal_id = local.runtime_principal_id }
     app_host_table         = { scope = azurerm_storage_account.host.id, role = "Storage Table Data Contributor", principal_id = local.runtime_principal_id }
     app_cogsvc             = { scope = azurerm_cognitive_account.doc_intel.id, role = "Cognitive Services User", principal_id = local.runtime_principal_id }
-    app_kv_secrets         = { scope = azurerm_key_vault.claims.id, role = "Key Vault Secrets User", principal_id = local.runtime_principal_id }
+    app_kv_secrets         = { scope = data.azurerm_key_vault.claims.id, role = "Key Vault Secrets User", principal_id = local.runtime_principal_id }
   }
 
   app_env = {
