@@ -56,22 +56,25 @@ data "azurerm_resource_group" "claims" {
 }
 data "azurerm_virtual_network" "claims" {
   name                = "vnet-claims-dev"
-  resource_group_name = data.azurerm_resource_group.claim.name
+  resource_group_name = data.azurerm_resource_group.claims.name
 }
 data "azurerm_subnet" "job_subnet" {
   name                 = "ACAjob-subnet"
-  virtual_network_name = data.azurerm_virtual_network.claim.name
-  resource_group_name  = data.azurerm_resource_group.claim.name
+  virtual_network_name = data.azurerm_virtual_network.claims.name
+  resource_group_name  = data.azurerm_resource_group.claims.name
 }
 data "azurerm_container_registry" "claims" {
   name                = "acrclaimsdev"
-  resource_group_name = data.azurerm_resource_group.claim.name
+  resource_group_name = data.azurerm_resource_group.claims.name
 }
 data "azurerm_log_analytics_workspace" "claims" {
   name                = "law-claims-dev"
-  resource_group_name = data.azurerm_resource_group.claim.name
+  resource_group_name = data.azurerm_resource_group.claims.name
 }
-
+data "azurerm_key_vault" "claims" {
+  name                      = "kv1-claimsdev"
+  resource_group_name       = azurerm_resource_group.claims.name
+}
 variable "image" {
   type = string
   default = "claims-ingestion-pipeline:v1.0.0"
@@ -211,8 +214,8 @@ resource "azurerm_network_security_rule" "aca_allow_job_runner" {
   protocol                    = "*"
   source_port_range           = "*"
   destination_port_range      = "*"
-  source_address_prefixes       = "data.azurerm_subnet.job_subnet.address_prefixes"
-  destination_address_prefixes  = "azurerm_subnet.aca_env.address_prefixes"
+  source_address_prefixes       = data.azurerm_subnet.job_subnet.address_prefixes
+  destination_address_prefixes  = azurerm_subnet.aca_env.address_prefixes
   resource_group_name         = data.azurerm_resource_group.claims.name
   network_security_group_name = azurerm_network_security_group.aca.name
 }
