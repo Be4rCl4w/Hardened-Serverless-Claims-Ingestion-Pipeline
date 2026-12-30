@@ -52,6 +52,8 @@ def _extract_blob_name_from_subject(subject: str, container: str) -> str:
         raise ValueError(f"Invalid or unsafe blob name: {blob_name}")
     if not blob_name.lower().endswith(".pdf"):
         raise ValueError(f"Expected a .pdf file in quarantine, got: {blob_name}")
+    if blob_name.rsplit("/", 1)[-1].lower() == ".pdf":
+        raise ValueError(f"Blob has no file name: {blob_name}")
     return blob_name
 
 

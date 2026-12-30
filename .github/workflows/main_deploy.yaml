@@ -65,6 +65,7 @@ jobs:
     needs: [test, changes]
     if: needs.changes.outputs.src == 'true'
     runs-on: self-hosted
+    environment: production
     outputs:
       image_tag: ${{ steps.meta.outputs.image_tag }}
     steps:
