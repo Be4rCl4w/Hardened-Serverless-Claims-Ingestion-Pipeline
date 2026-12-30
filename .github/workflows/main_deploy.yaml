@@ -86,6 +86,7 @@ jobs:
           az acr build \
             --registry "$ACR_NAME" \
             --image "$IMAGE_NAME:${{ steps.meta.outputs.image_tag }}" \
+            --source-acr-auth-id "[caller]" \
             ./src
 
   apply-infra:

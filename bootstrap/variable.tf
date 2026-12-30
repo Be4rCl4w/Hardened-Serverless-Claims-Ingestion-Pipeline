@@ -41,7 +41,7 @@ variable "github_repo" {
 
 variable "runner_labels" { 
   type = string
-  default = "self-hosted, aca, linux" 
+  default = "self-hosted,aca,linux" 
 }
 variable "max_runners"   { 
   type = number  

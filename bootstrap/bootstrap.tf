@@ -158,6 +158,16 @@ resource "azurerm_role_assignment" "acr_push" {
   depends_on = [azurerm_container_registry.claim]
 }
 
+resource "azurerm_role_assignment" "acr_push_CICD" {
+  scope                = azurerm_container_registry.claim.id
+  role_definition_name = "Container Registry Repository Writer"
+  principal_id         = azuread_service_principal.github_deploy.object_id
+  condition_version    = "2.0"
+  condition            = "(@Resource[Microsoft.ContainerRegistry/registries/repositories:name] StringEqualsIgnoreCase 'claims-ingestion-pipeline')"
+
+  depends_on = [azurerm_container_registry.claim]
+}
+
 resource "azurerm_role_assignment" "secret_user" {
   scope                = azurerm_key_vault.claim.id
   role_definition_name = "Key Vault Secrets User"
