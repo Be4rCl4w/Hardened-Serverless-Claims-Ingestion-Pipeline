@@ -56,6 +56,9 @@ resource "azurerm_role_definition" "enterprise_iac_role" {
       "Microsoft.Compute/*",
       "Microsoft.Network/*",
       "Microsoft.Storage/*",
+      "Microsoft.CognitiveServices/*",
+      "Microsoft.EventGrid/*",
+      "Microsoft.App/*",
       "Microsoft.KeyVault/*",
       "Microsoft.ContainerService/*",
       "Microsoft.ContainerRegistry/*",
@@ -110,7 +113,7 @@ resource "azurerm_role_assignment" "delegated_cicd_assignment" {
   !(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})
   OR
   (
-    @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {ba92f5b4-2d11-453d-a403-e96b0029c9fe, 4633458b-17de-408a-b874-0445c86b69e6, a97b65f3-24c7-4388-baec-2e87135dc908, 974c5e8b-45b9-4653-ba55-5f855dd0fb88, 0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3, 7f951dda-4ed3-4680-a7ca-43fe172d538d}
+    @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {ba92f5b4-2d11-453d-a403-e96b0029c9fe, 4633458b-17de-408a-b874-0445c86b69e6, a97b65f3-24c7-4388-baec-2e87135dc908, 974c5e8b-45b9-4653-ba55-5f855dd0fb88, 0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3, 7f951dda-4ed3-4680-a7ca-43fe172d538d,b93aa761-3e63-49ed-ac28-beffa264f7ac}
     AND
     @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
   )
