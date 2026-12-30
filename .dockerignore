@@ -1,0 +1,27 @@
+.git
+.github
+infra
+tests
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+.pytest_cache/
+.env
+*.log
+.terraform/
+terraform.*
+*.tfstate
+*.tfstate.*
+.terraform/
+terraform.tfstate
+terraform.tfstate.backup
+.terraform.lock.hcl
+
+# Ignore local windows system or git objects
+.git/
+.gitignore
+.dockerignore
+
+# Ignore local terraform binaries and locks causing the permission crash
+/.terraform/
+**/*.tfstate*

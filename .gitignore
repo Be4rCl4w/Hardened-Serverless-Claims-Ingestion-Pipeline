@@ -1,0 +1,8 @@
+token.txt
+pod.yaml
+terraform.tfstate
+terraform.*
+.terraform/
+.terraform.lock.hcl
+*.pdf
+runner-token
