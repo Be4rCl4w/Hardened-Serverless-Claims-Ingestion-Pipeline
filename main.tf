@@ -73,7 +73,7 @@ data "azurerm_log_analytics_workspace" "claims" {
 }
 data "azurerm_key_vault" "claims" {
   name                      = "kv1-claimsdev"
-  resource_group_name       = azurerm_resource_group.claims.name
+  resource_group_name       = data.azurerm_resource_group.claims.name
 }
 variable "image" {
   type = string
