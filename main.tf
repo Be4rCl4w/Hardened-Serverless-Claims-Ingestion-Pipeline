@@ -78,7 +78,7 @@ data "azurerm_log_analytics_workspace" "claims" {
 locals {
   app_name             = "ca-claims-dev"
   runtime_principal_id = azurerm_user_assigned_identity.app.principal_id
-  deployer_id          = data.azurerm_client_config.current.object_id
+  #deployer_id          = data.azurerm_client_config.current.object_id
   runner_subnet_cidr   = "10.30.0.0/24"
 
   # Must match hubName in src/host.json
@@ -103,10 +103,15 @@ locals {
     host_table = { name = "sthost-table", resource_id = azurerm_storage_account.host.id, subresource = "table", dns_zone = "table" }
   }
 
+  # add inside the existing locals block
+  runner_pe_ips = {
+    host_blob  = "10.20.2.20"
+    host_queue = "10.20.2.21"
+    host_table = "10.20.2.22"
+  }
+
   role_assignments = {
-    current_user_data_blob = { scope = azurerm_storage_account.data.id, role = "Storage Blob Data Contributor", principal_id = local.deployer_id }
-    current_user_host_blob = { scope = azurerm_storage_account.host.id, role = "Storage Blob Data Contributor", principal_id = local.deployer_id }
-    app_data_blob          = { scope = azurerm_storage_account.data.id, role = "Storage Blob Data Contributor", principal_id = local.runtime_principal_id }
+    #current_user_host_blob = { scope = azurerm_storage_account.host.id, role = "Storage Blob Data Contributor", principal_id = local.deployer_id }
     app_host_blob          = { scope = azurerm_storage_account.host.id, role = "Storage Blob Data Contributor", principal_id = local.runtime_principal_id }
     app_host_queue         = { scope = azurerm_storage_account.host.id, role = "Storage Queue Data Contributor", principal_id = local.runtime_principal_id }
     app_host_table         = { scope = azurerm_storage_account.host.id, role = "Storage Table Data Contributor", principal_id = local.runtime_principal_id }
@@ -131,6 +136,12 @@ locals {
     AZURE_CLIENT_ID                       = azurerm_user_assigned_identity.app.client_id
     CLAIMS_EVENTS_QUEUE_NAME              = azurerm_storage_queue.claims_events.name
   }
+
+  data_quarantine_container = azurerm_storage_container.data["quarantine"].name
+  data_output_containers    = [
+    azurerm_storage_container.data["curated"].name,
+    azurerm_storage_container.data["rejected"].name,
+  ]
 }
 
 resource "azurerm_virtual_network" "claims" {
@@ -260,9 +271,11 @@ resource "azurerm_network_security_rule" "pe_allow_runner_https_inbound" {
   source_port_range            = "*"
   destination_port_range       = "443"
   source_address_prefix        = local.runner_subnet_cidr
-  destination_address_prefixes = azurerm_subnet.private_endpoints.address_prefixes
+  destination_address_prefixes = values(local.runner_pe_ips)
   resource_group_name          = data.azurerm_resource_group.claims.name
   network_security_group_name  = azurerm_network_security_group.pe.name
+
+  depends_on = [azurerm_private_endpoint.all]
 }
 
 resource "azurerm_network_security_rule" "pe_deny_all_inbound" {
@@ -333,6 +346,15 @@ resource "azurerm_private_endpoint" "all" {
       ? data.azurerm_private_dns_zone.blob.id
       : azurerm_private_dns_zone.claims[each.value.dns_zone].id
     ]
+  }
+  dynamic "ip_configuration" {
+    for_each = contains(keys(local.runner_pe_ips), each.key) ? [local.runner_pe_ips[each.key]] : []
+    content {
+      name               = "ipc-${each.value.name}"
+      private_ip_address = ip_configuration.value
+      subresource_name   = each.value.subresource
+      member_name        = each.value.subresource
+    }
   }
 }
 
@@ -460,6 +482,46 @@ resource "azurerm_role_assignment" "eventgrid_queue_sender" {
   role_definition_name = "Storage Queue Data Message Sender"
   principal_id         = azurerm_eventgrid_system_topic.data_storage.identity[0].principal_id
   principal_type       = "ServicePrincipal"
+}
+
+# 1. Read-only on quarantine (scoped by container name via ABAC)
+resource "azurerm_role_assignment" "app_data_quarantine_read" {
+  scope                = azurerm_storage_account.data.id
+  role_definition_name = "Storage Blob Data Reader"
+  principal_id         = local.runtime_principal_id
+  principal_type       = "ServicePrincipal"
+  condition_version    = "2.0"
+  condition            = <<-EOT
+    (
+      !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'})
+      OR
+      (
+        @Resource[Microsoft.Storage/storageAccounts/blobServices/containers:name] StringEquals '${local.data_quarantine_container}'
+      )
+    )
+  EOT
+}
+
+# 2. Read/write on curated and rejected only (scoped by container name via ABAC)
+resource "azurerm_role_assignment" "app_data_outputs_rw" {
+  scope                = azurerm_storage_account.data.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = local.runtime_principal_id
+  principal_type       = "ServicePrincipal"
+  condition_version    = "2.0"
+  condition            = <<-EOT
+    (
+      !(
+        ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'}
+        OR ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write'}
+        OR ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete'}
+      )
+      OR
+      (
+        @Resource[Microsoft.Storage/storageAccounts/blobServices/containers:name] StringEqualsAnyInList [${join(",", [for c in local.data_output_containers : "'${c}'"])}]
+      )
+    )
+  EOT
 }
 
 resource "time_sleep" "rbac" {

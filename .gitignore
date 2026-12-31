@@ -4,6 +4,5 @@ pod.yaml
 terraform.*
 .terraform/
 .terraform.lock.hcl
-*.pdf
 runner-token
 **/*.tfstate*

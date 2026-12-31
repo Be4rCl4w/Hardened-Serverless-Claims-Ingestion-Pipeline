@@ -1,5 +1,4 @@
-Set-Content -Path "$PWD\make-test-pdf.ps1" -Encoding UTF8 -Value @'
-$stream = @"
+﻿$stream = @"
 BT
 /F1 12 Tf
 50 700 Td (Claim ID: CLM-101 | Policy: POL-500 | Amount: 450.00) Tj
@@ -42,5 +41,3 @@ $trailerBytes = $enc.GetBytes($sb.ToString())
 $ms.Write($trailerBytes, 0, $trailerBytes.Length)
 
 [System.IO.File]::WriteAllBytes("$PWD\test-claims.pdf", $ms.ToArray())
-'@
-
