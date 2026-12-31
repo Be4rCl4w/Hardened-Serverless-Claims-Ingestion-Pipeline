@@ -107,13 +107,13 @@ resource "azurerm_role_assignment" "delegated_cicd_assignment" {
   condition_version = "2.0"
 
   # This condition restricts the pipeline to assigning ONLY specific, 
-  # pre-approved data and runtime roles to Service Principals. (Storage Blob Data Contributor, Key Vault Secrets User, AcrPull, Cognitive Services User, Storage Queue Data Contributor, Storage Table Data Contributor)
+  # pre-approved data and runtime roles to Service Principals. (Storage Blob Data Contributor, Key Vault Secrets User, AcrPull,Container Registry Repository Reader ,Cognitive Services User, Storage Queue Data Contributor, Storage Table Data Contributor,Storage Queue Data Message Sender,)
   condition = <<EOF
 (
   !(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})
   OR
   (
-    @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {ba92f5b4-2d11-453d-a403-e96b0029c9fe, 4633458b-17de-408a-b874-0445c86b69e6, a97b65f3-24c7-4388-baec-2e87135dc908, 974c5e8b-45b9-4653-ba55-5f855dd0fb88, 0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3, 7f951dda-4ed3-4680-a7ca-43fe172d538d,b93aa761-3e63-49ed-ac28-beffa264f7ac}
+    @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {ba92f5b4-2d11-453d-a403-e96b0029c9fe, 4633458b-17de-408a-b874-0445c86b69e6, a97b65f3-24c7-4388-baec-2e87135dc908, 974c5e8b-45b9-4653-ba55-5f855dd0fb88, 0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3, b93aa761-3e63-49ed-ac28-beffa264f7ac,c6a89b2d-59bc-44d0-9896-0f6e12d7b80a}
     AND
     @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
   )

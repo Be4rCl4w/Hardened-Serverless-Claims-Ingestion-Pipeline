@@ -446,6 +446,12 @@ resource "azurerm_storage_account" "host" {
   default_to_oauth_authentication = true
 }
 
+resource "azurerm_storage_account_network_rules" "host" {
+  storage_account_id = azurerm_storage_account.host.id
+  default_action     = "Deny"
+  bypass             = ["AzureServices"]
+}
+
 resource "azurerm_storage_account" "data" {
   name                            = "stdataclaimsdev"
   resource_group_name             = data.azurerm_resource_group.claims.name
@@ -510,6 +516,13 @@ resource "azurerm_role_assignment" "claims_repo_pull" {
   principal_type       = "ServicePrincipal"
   condition_version    = "2.0"
   condition            = "(@Resource[Microsoft.ContainerRegistry/registries/repositories:name] StringEqualsIgnoreCase 'claims-ingestion-pipeline')"
+}
+
+resource "azurerm_role_assignment" "eventgrid_queue_sender" {
+  scope                = azurerm_storage_account.host.id
+  role_definition_name = "Storage Queue Data Message Sender"
+  principal_id         = azurerm_eventgrid_system_topic.data_storage.identity[0].principal_id
+  principal_type       = "ServicePrincipal"
 }
 
 resource "time_sleep" "rbac" {
@@ -622,7 +635,7 @@ resource "azurerm_container_app" "claims" {
     }
 
     dynamic "custom_scale_rule" {
-      for_each = toset(local.durable_queues)
+      for_each = toset(concat(local.durable_queues, [azurerm_storage_queue.claims_events.name]))
       content {
         name             = "q-${custom_scale_rule.key}"
         custom_rule_type = "azure-queue"
@@ -675,6 +688,10 @@ resource "azurerm_eventgrid_system_topic" "data_storage" {
   resource_group_name = data.azurerm_resource_group.claims.name
   source_resource_id  = azurerm_storage_account.data.id
   topic_type          = "Microsoft.Storage.StorageAccounts"
+
+  identity {
+    type = "SystemAssigned"
+  }
 }
 
 resource "azurerm_eventgrid_system_topic_event_subscription" "quarantine_pdf_created" {
@@ -698,11 +715,17 @@ resource "azurerm_eventgrid_system_topic_event_subscription" "quarantine_pdf_cre
     event_time_to_live    = 1440
   }
 
+  delivery_identity {
+    type = "SystemAssigned"
+  }
+
   depends_on = [
     azurerm_storage_queue.claims_events,
     azurerm_storage_container.data,
     azurerm_role_assignment.all,
     azurerm_role_assignment.claims_repo_pull,
+    azurerm_role_assignment.eventgrid_queue_sender,
+    azurerm_storage_account_network_rules.host,
   ]
 }
 
