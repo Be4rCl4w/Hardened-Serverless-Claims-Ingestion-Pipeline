@@ -129,5 +129,6 @@ jobs:
       - name: Terraform plan and apply
         run: |
           terraform init -input=false
+          terraform apply -input=false -auto-approve -target=azurerm_eventgrid_system_topic.data_storage
           terraform plan -input=false -out=tfplan
           terraform apply -input=false tfplan
