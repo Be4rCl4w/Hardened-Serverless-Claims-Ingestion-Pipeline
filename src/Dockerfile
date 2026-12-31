@@ -19,7 +19,7 @@ COPY --chown=root:root . /home/site/wwwroot/
 RUN rm -f /home/site/wwwroot/requirements.txt /home/site/wwwroot/Dockerfile
 
 
-# Fail the build early if shared modules or function_app have syntax/import errors
+# Fail the build early if shared modules or function_app have syntax/import errors.
 RUN DOCUMENT_INTELLIGENCE_ENDPOINT="https://azure.com" \
     DATA_STORAGE_BLOB_ENDPOINT="https://windows.net" \
     KEY_VAULT_URI="https://azure.net" \

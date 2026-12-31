@@ -416,12 +416,12 @@ resource "azurerm_monitor_diagnostic_setting" "acr" {
 }
 
 resource "azurerm_cognitive_account" "doc_intel" {
-  name                          = "cog-docintel-claims-dev"
+  name                          = "cogni-docintel-claims-dev"
   location                      = data.azurerm_resource_group.claims.location
   resource_group_name           = data.azurerm_resource_group.claims.name
   kind                          = "FormRecognizer"
   sku_name                      = "S0"
-  custom_subdomain_name         = "docintel-claimsdev"
+  custom_subdomain_name         = "docintel-claimsdeve"
   public_network_access_enabled = false
   local_auth_enabled            = false
 

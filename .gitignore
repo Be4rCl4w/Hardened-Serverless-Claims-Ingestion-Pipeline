@@ -1,8 +1,9 @@
 token.txt
 pod.yaml
-terraform.tfstate
+.terraform.tfstate.lock.info
 terraform.*
 .terraform/
 .terraform.lock.hcl
 *.pdf
 runner-token
+**/*.tfstate*
