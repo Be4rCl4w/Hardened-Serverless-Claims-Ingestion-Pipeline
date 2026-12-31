@@ -523,6 +523,8 @@ resource "azurerm_role_assignment" "eventgrid_queue_sender" {
   role_definition_name = "Storage Queue Data Message Sender"
   principal_id         = azurerm_eventgrid_system_topic.data_storage.identity[0].principal_id
   principal_type       = "ServicePrincipal"
+
+  depends_on = [ azurerm_eventgrid_system_topic.data_storage ]
 }
 
 resource "time_sleep" "rbac" {
