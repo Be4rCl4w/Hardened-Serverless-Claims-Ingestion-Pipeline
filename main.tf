@@ -1,9 +1,5 @@
-# -----------------------------------------------------------------------------
-# 1. Terraform and provider settings
-# -----------------------------------------------------------------------------
-
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.7.0"
 
   required_providers {
     azurerm = {
@@ -31,18 +27,11 @@ terraform {
 }
 
 provider "azurerm" {
-  # 5.x registers no resource providers unless told to
   resource_providers_to_register = [
-    "Microsoft.App",
-    "Microsoft.CognitiveServices",
-    "Microsoft.ContainerRegistry",
-    "Microsoft.EventGrid",
-    "Microsoft.Insights",
-    "Microsoft.KeyVault",
-    "Microsoft.ManagedIdentity",
-    "Microsoft.Network",
-    "Microsoft.OperationalInsights",
-    "Microsoft.Storage",
+    "Microsoft.App", "Microsoft.CognitiveServices", "Microsoft.ContainerRegistry",
+    "Microsoft.EventGrid", "Microsoft.Insights", "Microsoft.KeyVault",
+    "Microsoft.ManagedIdentity", "Microsoft.Network",
+    "Microsoft.OperationalInsights", "Microsoft.Storage",
   ]
 
   features {
@@ -54,34 +43,25 @@ provider "azurerm" {
   storage_use_azuread = true
 }
 
-# -----------------------------------------------------------------------------
-# 2. Variables and existing resources (created by bootstrap.tf)
-# -----------------------------------------------------------------------------
-
 variable "image" {
   type    = string
   default = "claims-ingestion-pipeline:v1.0.0"
 }
 
+# ---------- Created by bootstrap.tf ----------
 data "azurerm_client_config" "current" {}
 
 data "azurerm_resource_group" "claims" {
   name = "rg-claims-pipeline-demo"
 }
 
-data "azurerm_virtual_network" "claims" {
-  name                = "vnet-claims-dev"
+data "azurerm_virtual_network" "runner" {
+  name                = "vnet-runner-dev"
   resource_group_name = data.azurerm_resource_group.claims.name
 }
 
-data "azurerm_subnet" "job_subnet" {
-  name                 = "ACAjob-subnet"
-  virtual_network_name = data.azurerm_virtual_network.claims.name
-  resource_group_name  = data.azurerm_resource_group.claims.name
-}
-
 data "azurerm_private_dns_zone" "blob" {
-  name                = local.private_dns_zones["blob"]
+  name                = "privatelink.blob.core.windows.net"
   resource_group_name = data.azurerm_resource_group.claims.name
 }
 
@@ -95,38 +75,27 @@ data "azurerm_log_analytics_workspace" "claims" {
   resource_group_name = data.azurerm_resource_group.claims.name
 }
 
-data "azurerm_key_vault" "claims" {
-  name                = "kv1-claimsdev"
-  resource_group_name = data.azurerm_resource_group.claims.name
-}
-
-# -----------------------------------------------------------------------------
-# 3. Locals
-# -----------------------------------------------------------------------------
-
 locals {
   app_name             = "ca-claims-dev"
   runtime_principal_id = azurerm_user_assigned_identity.app.principal_id
   deployer_id          = data.azurerm_client_config.current.object_id
+  runner_subnet_cidr   = "10.30.0.0/24"
 
-  # Must match hubName in src/host.json; lowercased to match queue naming
+  # Must match hubName in src/host.json
   task_hub = lower("ClaimsIngestionHub")
 
   durable_queues = concat(
     ["${local.task_hub}-workitems"],
-    [for i in range(4) : "${local.task_hub}-control-0${i}"] # default: 4 partitions
+    [for i in range(4) : "${local.task_hub}-control-0${i}"]
   )
 
   private_dns_zones = {
-    blob   = "privatelink.blob.core.windows.net"
     queue  = "privatelink.queue.core.windows.net"
     table  = "privatelink.table.core.windows.net"
-    vault  = "privatelink.vaultcore.azure.net"
     cogsvc = "privatelink.cognitiveservices.azure.com"
   }
 
   private_endpoints = {
-    kv         = { name = "kv", resource_id = data.azurerm_key_vault.claims.id, subresource = "vault", dns_zone = "vault" }
     doc_intel  = { name = "docintel", resource_id = azurerm_cognitive_account.doc_intel.id, subresource = "account", dns_zone = "cogsvc" }
     data_blob  = { name = "stdata-blob", resource_id = azurerm_storage_account.data.id, subresource = "blob", dns_zone = "blob" }
     host_blob  = { name = "sthost-blob", resource_id = azurerm_storage_account.host.id, subresource = "blob", dns_zone = "blob" }
@@ -142,7 +111,6 @@ locals {
     app_host_queue         = { scope = azurerm_storage_account.host.id, role = "Storage Queue Data Contributor", principal_id = local.runtime_principal_id }
     app_host_table         = { scope = azurerm_storage_account.host.id, role = "Storage Table Data Contributor", principal_id = local.runtime_principal_id }
     app_cogsvc             = { scope = azurerm_cognitive_account.doc_intel.id, role = "Cognitive Services User", principal_id = local.runtime_principal_id }
-    app_kv_secrets         = { scope = data.azurerm_key_vault.claims.id, role = "Key Vault Secrets User", principal_id = local.runtime_principal_id }
   }
 
   app_env = {
@@ -151,7 +119,6 @@ locals {
     APPLICATIONINSIGHTS_CONNECTION_STRING = azurerm_application_insights.claims.connection_string
     DATA_STORAGE_BLOB_ENDPOINT            = azurerm_storage_account.data.primary_blob_endpoint
     DOCUMENT_INTELLIGENCE_ENDPOINT        = azurerm_cognitive_account.doc_intel.endpoint
-    KEY_VAULT_URI                         = data.azurerm_key_vault.claims.vault_uri
     QUARANTINE_CONTAINER                  = azurerm_storage_container.data["quarantine"].name
     CURATED_CONTAINER                     = azurerm_storage_container.data["curated"].name
     REJECTED_CONTAINER                    = azurerm_storage_container.data["rejected"].name
@@ -166,14 +133,31 @@ locals {
   }
 }
 
-# -----------------------------------------------------------------------------
-# 4. Subnets
-# -----------------------------------------------------------------------------
+resource "azurerm_virtual_network" "claims" {
+  name                = "vnet-claims-dev"
+  location            = data.azurerm_resource_group.claims.location
+  resource_group_name = data.azurerm_resource_group.claims.name
+  address_space       = ["10.20.0.0/16"]
+}
+
+resource "azurerm_virtual_network_peering" "workload_to_runner" {
+  name                      = "peer-workload-to-runner"
+  resource_group_name       = data.azurerm_resource_group.claims.name
+  virtual_network_name      = azurerm_virtual_network.claims.name
+  remote_virtual_network_id = data.azurerm_virtual_network.runner.id
+}
+
+resource "azurerm_virtual_network_peering" "runner_to_workload" {
+  name                      = "peer-runner-to-workload"
+  resource_group_name       = data.azurerm_resource_group.claims.name
+  virtual_network_name      = data.azurerm_virtual_network.runner.name
+  remote_virtual_network_id = azurerm_virtual_network.claims.id
+}
 
 resource "azurerm_subnet" "aca_env" {
   name                 = "snet-aca-env"
   resource_group_name  = data.azurerm_resource_group.claims.name
-  virtual_network_name = data.azurerm_virtual_network.claims.name
+  virtual_network_name = azurerm_virtual_network.claims.name
   address_prefixes     = ["10.20.4.0/23"]
 
   delegation {
@@ -186,15 +170,12 @@ resource "azurerm_subnet" "aca_env" {
 }
 
 resource "azurerm_subnet" "private_endpoints" {
-  name                 = "snet-private-endpoints"
-  resource_group_name  = data.azurerm_resource_group.claims.name
-  virtual_network_name = data.azurerm_virtual_network.claims.name
-  address_prefixes     = ["10.20.2.0/24"]
+  name                              = "snet-private-endpoints"
+  resource_group_name               = data.azurerm_resource_group.claims.name
+  virtual_network_name              = azurerm_virtual_network.claims.name
+  address_prefixes                  = ["10.20.2.0/24"]
+  private_endpoint_network_policies = "Enabled"
 }
-
-# -----------------------------------------------------------------------------
-# 5. Network security: Container Apps subnet
-# -----------------------------------------------------------------------------
 
 resource "azurerm_network_security_group" "aca" {
   name                = "nsg-aca-claims-dev"
@@ -202,18 +183,18 @@ resource "azurerm_network_security_group" "aca" {
   resource_group_name = data.azurerm_resource_group.claims.name
 }
 
-resource "azurerm_network_security_rule" "aca_allow_vnet_inbound" {
-  name                        = "AllowVNetInbound"
-  priority                    = 100
-  direction                   = "Inbound"
-  access                      = "Allow"
-  protocol                    = "*"
-  source_port_range           = "*"
-  destination_port_range      = "*"
-  source_address_prefix       = "VirtualNetwork"
-  destination_address_prefix  = "VirtualNetwork"
-  resource_group_name         = data.azurerm_resource_group.claims.name
-  network_security_group_name = azurerm_network_security_group.aca.name
+resource "azurerm_network_security_rule" "aca_allow_subnet_inbound" {
+  name                         = "AllowAcaSubnetInbound"
+  priority                     = 150
+  direction                    = "Inbound"
+  access                       = "Allow"
+  protocol                     = "*"
+  source_port_range            = "*"
+  destination_port_range       = "*"
+  source_address_prefixes      = azurerm_subnet.aca_env.address_prefixes
+  destination_address_prefixes = azurerm_subnet.aca_env.address_prefixes
+  resource_group_name          = data.azurerm_resource_group.claims.name
+  network_security_group_name  = azurerm_network_security_group.aca.name
 }
 
 resource "azurerm_network_security_rule" "aca_allow_azure_lb_inbound" {
@@ -230,58 +211,17 @@ resource "azurerm_network_security_rule" "aca_allow_azure_lb_inbound" {
   network_security_group_name = azurerm_network_security_group.aca.name
 }
 
-resource "azurerm_network_security_rule" "aca_allow_job_runner" {
-  name                         = "AllowJobRunnerInbound"
-  priority                     = 300
-  direction                    = "Inbound"
-  access                       = "Allow"
-  protocol                     = "*"
-  source_port_range            = "*"
-  destination_port_range       = "*"
-  source_address_prefixes      = data.azurerm_subnet.job_subnet.address_prefixes
-  destination_address_prefixes = azurerm_subnet.aca_env.address_prefixes
-  resource_group_name          = data.azurerm_resource_group.claims.name
-  network_security_group_name  = azurerm_network_security_group.aca.name
-}
-
-resource "azurerm_network_security_rule" "aca_deny_internet_inbound" {
-  name                        = "DenyAllInternetInbound"
-  priority                    = 4096
+# Blocks the peered runner from reaching the app subnet
+resource "azurerm_network_security_rule" "aca_deny_vnet_inbound" {
+  name                        = "DenyVNetInbound"
+  priority                    = 4000
   direction                   = "Inbound"
   access                      = "Deny"
   protocol                    = "*"
   source_port_range           = "*"
   destination_port_range      = "*"
-  source_address_prefix       = "Internet"
+  source_address_prefix       = "VirtualNetwork"
   destination_address_prefix  = "*"
-  resource_group_name         = data.azurerm_resource_group.claims.name
-  network_security_group_name = azurerm_network_security_group.aca.name
-}
-
-resource "azurerm_network_security_rule" "aca_allow_pe_outbound" {
-  name                         = "AllowPrivateEndpointsOutbound"
-  priority                     = 100
-  direction                    = "Outbound"
-  access                       = "Allow"
-  protocol                     = "Tcp"
-  source_port_range            = "*"
-  destination_port_range       = "443"
-  source_address_prefixes      = azurerm_subnet.aca_env.address_prefixes
-  destination_address_prefixes = azurerm_subnet.private_endpoints.address_prefixes
-  resource_group_name          = data.azurerm_resource_group.claims.name
-  network_security_group_name  = azurerm_network_security_group.aca.name
-}
-
-resource "azurerm_network_security_rule" "aca_allow_azure_cloud_outbound" {
-  name                        = "AllowAzureCloudHttpsOutbound"
-  priority                    = 110
-  direction                   = "Outbound"
-  access                      = "Allow"
-  protocol                    = "Tcp"
-  source_port_range           = "*"
-  destination_port_range      = "443"
-  source_address_prefixes     = azurerm_subnet.aca_env.address_prefixes
-  destination_address_prefix  = "AzureCloud"
   resource_group_name         = data.azurerm_resource_group.claims.name
   network_security_group_name = azurerm_network_security_group.aca.name
 }
@@ -290,10 +230,6 @@ resource "azurerm_subnet_network_security_group_association" "aca" {
   subnet_id                 = azurerm_subnet.aca_env.id
   network_security_group_id = azurerm_network_security_group.aca.id
 }
-
-# -----------------------------------------------------------------------------
-# 6. Network security: private endpoint subnet
-# -----------------------------------------------------------------------------
 
 resource "azurerm_network_security_group" "pe" {
   name                = "nsg-pe-claims-dev"
@@ -315,15 +251,15 @@ resource "azurerm_network_security_rule" "pe_allow_aca_https_inbound" {
   network_security_group_name  = azurerm_network_security_group.pe.name
 }
 
-resource "azurerm_network_security_rule" "pe_allow_vnet_https_inbound" {
-  name                         = "AllowVNetHttpsInbound"
-  priority                     = 110
+resource "azurerm_network_security_rule" "pe_allow_runner_https_inbound" {
+  name                         = "AllowRunnerHttpsInbound"
+  priority                     = 120
   direction                    = "Inbound"
   access                       = "Allow"
   protocol                     = "Tcp"
   source_port_range            = "*"
   destination_port_range       = "443"
-  source_address_prefix        = "VirtualNetwork"
+  source_address_prefix        = local.runner_subnet_cidr
   destination_address_prefixes = azurerm_subnet.private_endpoints.address_prefixes
   resource_group_name          = data.azurerm_resource_group.claims.name
   network_security_group_name  = azurerm_network_security_group.pe.name
@@ -348,12 +284,9 @@ resource "azurerm_subnet_network_security_group_association" "pe" {
   network_security_group_id = azurerm_network_security_group.pe.id
 }
 
-# -----------------------------------------------------------------------------
-# 7. Private DNS and endpoints (the blob zone and link belong to bootstrap.tf)
-# -----------------------------------------------------------------------------
-
+# ---------- Private DNS and endpoints ----------
 resource "azurerm_private_dns_zone" "claims" {
-  for_each            = { for k, v in local.private_dns_zones : k => v if k != "blob" }
+  for_each            = local.private_dns_zones
   name                = each.value
   resource_group_name = data.azurerm_resource_group.claims.name
 }
@@ -361,8 +294,22 @@ resource "azurerm_private_dns_zone" "claims" {
 resource "azurerm_private_dns_zone_virtual_network_link" "claims" {
   for_each            = azurerm_private_dns_zone.claims
   name                = "pdzlink-${each.key}-claims-dev"
-  virtual_network_id  = data.azurerm_virtual_network.claims.id
+  virtual_network_id  = azurerm_virtual_network.claims.id
   private_dns_zone_id = each.value.id
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "workload_blob" {
+  name                = "pdzlink-blob-claims-dev"
+  virtual_network_id  = azurerm_virtual_network.claims.id
+  private_dns_zone_id = data.azurerm_private_dns_zone.blob.id
+}
+
+# The runner needs queue and table names to resolve for Terraform
+resource "azurerm_private_dns_zone_virtual_network_link" "runner" {
+  for_each            = toset(["queue", "table"])
+  name                = "pdzlink-${each.key}-runner"
+  virtual_network_id  = data.azurerm_virtual_network.runner.id
+  private_dns_zone_id = azurerm_private_dns_zone.claims[each.key].id
 }
 
 resource "azurerm_private_endpoint" "all" {
@@ -389,10 +336,7 @@ resource "azurerm_private_endpoint" "all" {
   }
 }
 
-# -----------------------------------------------------------------------------
-# 8. Monitoring and Document Intelligence
-# -----------------------------------------------------------------------------
-
+# ---------- Monitoring and Document Intelligence ----------
 resource "azurerm_application_insights" "claims" {
   name                = "appi-claims-dev"
   location            = data.azurerm_resource_group.claims.location
@@ -409,7 +353,6 @@ resource "azurerm_monitor_diagnostic_setting" "acr" {
   enabled_log {
     category = "ContainerRegistryRepositoryEvents"
   }
-
   enabled_log {
     category = "ContainerRegistryLoginEvents"
   }
@@ -430,10 +373,7 @@ resource "azurerm_cognitive_account" "doc_intel" {
   }
 }
 
-# -----------------------------------------------------------------------------
-# 9. Storage
-# -----------------------------------------------------------------------------
-
+# ---------- Storage ----------
 resource "azurerm_storage_account" "host" {
   name                            = "sthostclaimsdev"
   resource_group_name             = data.azurerm_resource_group.claims.name
@@ -491,10 +431,7 @@ resource "azurerm_storage_queue" "claims_events_dlq" {
   storage_account_id = azurerm_storage_account.host.id
 }
 
-# -----------------------------------------------------------------------------
-# 10. Identity and role assignments
-# -----------------------------------------------------------------------------
-
+# ---------- Identity and roles ----------
 resource "azurerm_user_assigned_identity" "app" {
   name                = "uami-acrpull-claims-dev"
   location            = data.azurerm_resource_group.claims.location
@@ -523,62 +460,14 @@ resource "azurerm_role_assignment" "eventgrid_queue_sender" {
   role_definition_name = "Storage Queue Data Message Sender"
   principal_id         = azurerm_eventgrid_system_topic.data_storage.identity[0].principal_id
   principal_type       = "ServicePrincipal"
-
-  depends_on = [ azurerm_eventgrid_system_topic.data_storage ]
 }
 
 resource "time_sleep" "rbac" {
   create_duration = "30s"
-
-  depends_on = [
-    azurerm_role_assignment.all,
-    azurerm_role_assignment.claims_repo_pull,
-  ]
+  depends_on      = [azurerm_role_assignment.all, azurerm_role_assignment.claims_repo_pull]
 }
 
-# -----------------------------------------------------------------------------
-# 11. Function host keys
-# -----------------------------------------------------------------------------
-
-resource "random_password" "eventgrid_extension_key" {
-  length  = 40
-  special = false
-}
-
-resource "random_password" "functions_master_key" {
-  length  = 40
-  special = false
-}
-
-resource "azurerm_storage_blob" "host_secrets" {
-  name                 = "${local.app_name}/host.json"
-  storage_container_id = azurerm_storage_container.webjobs_secrets.id
-  type                 = "Block"
-  content_type         = "application/json"
-
-  source_content = jsonencode({
-    masterKey = {
-      name      = "master"
-      value     = random_password.functions_master_key.result
-      encrypted = false
-    }
-    functionKeys = []
-    systemKeys = [{
-      name      = "eventgrid_extension"
-      value     = random_password.eventgrid_extension_key.result
-      encrypted = false
-    }]
-    hostName   = local.app_name
-    instanceId = "00000000000000000000000000000000"
-  })
-
-  depends_on = [time_sleep.rbac, azurerm_private_endpoint.all]
-}
-
-# -----------------------------------------------------------------------------
-# 12. Container Apps
-# -----------------------------------------------------------------------------
-
+# ---------- Container Apps ----------
 resource "azurerm_container_app_environment" "claims" {
   name                               = "cae-claims-dev"
   location                           = data.azurerm_resource_group.claims.location
@@ -630,7 +519,6 @@ resource "azurerm_container_app" "claims" {
     cooldown_period_in_seconds  = 180
     polling_interval_in_seconds = 15
 
-    # Needed so Event Grid requests can wake the app from zero
     http_scale_rule {
       name                = "http-scaler"
       concurrent_requests = "10"
@@ -671,19 +559,12 @@ resource "azurerm_container_app" "claims" {
     time_sleep.rbac,
     azurerm_private_endpoint.all,
     azurerm_private_dns_zone_virtual_network_link.claims,
+    azurerm_private_dns_zone_virtual_network_link.workload_blob,
     azurerm_storage_blob.host_secrets,
   ]
 }
 
-# ---------------------------------------------------------------------------
-# 13. Event Grid (.pdf uploads to quarantine)
-# ---------------------------------------------------------------------------
-
-resource "time_sleep" "app_warmup" {
-  create_duration = "90s"
-  depends_on      = [azurerm_container_app.claims]
-}
-
+# ---------- Event Grid ----------
 resource "azurerm_eventgrid_system_topic" "data_storage" {
   name                = "egst-claims-dev"
   location            = data.azurerm_resource_group.claims.location
@@ -712,28 +593,20 @@ resource "azurerm_eventgrid_system_topic_event_subscription" "quarantine_pdf_cre
     queue_name         = azurerm_storage_queue.claims_events.name
   }
 
+  delivery_identity {
+    type = "SystemAssigned"
+  }
+
   retry_policy {
     max_delivery_attempts = 10
     event_time_to_live    = 1440
   }
 
-  delivery_identity {
-    type = "SystemAssigned"
-  }
-
   depends_on = [
-    azurerm_storage_queue.claims_events,
-    azurerm_storage_container.data,
-    azurerm_role_assignment.all,
-    azurerm_role_assignment.claims_repo_pull,
     azurerm_role_assignment.eventgrid_queue_sender,
     azurerm_storage_account_network_rules.host,
   ]
 }
-
-# -----------------------------------------------------------------------------
-# 14. Outputs
-# -----------------------------------------------------------------------------
 
 output "acr_login_server" {
   value = data.azurerm_container_registry.claims.login_server
