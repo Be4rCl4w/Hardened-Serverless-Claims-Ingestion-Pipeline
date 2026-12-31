@@ -247,9 +247,9 @@ az storage blob upload `
   --account-name stdataclaimsdev `
   --container-name quarantine `
   --name "test-claim-001.pdf" `
-  --file test-claims.pdf `
+  --file ./test-claims.pdf `
   --auth-mode login `
-  -- overwrite
+  --overwrite
 
 # Follow processing in Log Analytics
 az monitor log-analytics query `
