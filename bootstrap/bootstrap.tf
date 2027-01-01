@@ -426,7 +426,7 @@ resource "azurerm_role_assignment" "secret_user" {
 resource "terraform_data" "build_image" {
   provisioner "local-exec" {
     command     = "az acr build --registry ${azurerm_container_registry.claim.name} --image gh-runner:v1.1.0 --source-acr-auth-id [caller] ."
-    working_dir = "${path.module}/../"
+    working_dir = "${path.module}/../runner"
   }
 
   depends_on = [azurerm_role_assignment.acr_push]
