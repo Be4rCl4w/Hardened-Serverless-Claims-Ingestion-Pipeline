@@ -79,7 +79,7 @@ jobs:
 
       - name: Compute image tag
         id: meta
-        run: echo "image_tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+        run: echo "image_tag=sha-${GITHUB_SHA::40}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push image in ACR
         run: |

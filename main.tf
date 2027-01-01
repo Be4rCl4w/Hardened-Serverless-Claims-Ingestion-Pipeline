@@ -568,7 +568,7 @@ resource "azurerm_container_app" "claims" {
 
   ingress {
     external_enabled = false
-    target_port      = 80
+    target_port      = 8080
     transport        = "http"
 
     traffic_weight {

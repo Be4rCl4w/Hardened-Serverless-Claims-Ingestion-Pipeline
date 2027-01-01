@@ -168,7 +168,7 @@ The bootstrap creates everything the CI/CD pipeline needs to exist *before* CI c
 ```bash
 # From the repo root
 terraform init
-terraform plan -var="github_pat_token=<your-fine-grained-PAT>" 
+terraform plan -var="github_pat_token=<your-fine-grained-PAT>" -out bootstrap.tfplan
 terraform apply bootstrap.tfplan
 ```
 
@@ -235,6 +235,8 @@ $MY_IP = (Invoke-RestMethod https://api.ipify.org)
 az storage account update -n stdataclaimsdev -g rg-claims-pipeline-demo --public-network-access Enabled --default-action Deny
 az storage account network-rule add --account-name stdataclaimsdev -g rg-claims-pipeline-demo --ip-address $MY_IP
 
+#Assign yourself blob contributor role
+$MY_ID = az ad signed-in-user show --query id -o tsv  
 $SA_ID = az storage account show -n stdataclaimsdev -g rg-claims-pipeline-demo --query id -o tsv 
 az role assignment create `
   --assignee-object-id $MY_ID `
@@ -251,10 +253,6 @@ az storage blob upload `
   --auth-mode login `
   --overwrite
 
-# Follow processing in Log Analytics
-az monitor log-analytics query `
-  --workspace law-claims-dev `
-  --analytics-query "ContainerAppConsoleLogs_CL | order by TimeGenerated desc | take 50"
 ```
 Expected outcome within 30 - 60s :
 
@@ -264,6 +262,25 @@ Expected outcome within 30 - 60s :
 4. Re-uploading the same PDF produces a `Skipping duplicate ingestion trigger` log line and **no** second Document Intelligence call.
 
 ```bash
+# Follow processing in Log Analytics
+$env:AZURE_EXTENSION_DIR = "$env:TEMP\azext"
+az extension add --name log-analytics
+
+$WS = az monitor log-analytics workspace show -g rg-claims-pipeline-demo -n law-claims-dev --query customerId -o tsv
+
+az monitor log-analytics query --workspace $WS --analytics-query "ContainerAppConsoleLogs_CL | order by TimeGenerated desc | take 50 | project TimeGenerated, ContainerGroupName_s, Log_s" -o table
+```
+```kusto
+# Reupload PDF file, and check log for duplicate detection
+AppTraces
+| where TimeGenerated > ago(30m)
+| where Message has_any ("Skipping duplicate ingestion trigger", "Parsed quarantine PDF")
+| project TimeGenerated, Message
+| order by TimeGenerated desc
+```
+```bash
+
+# Check pipeline output
 az storage blob list `
   --account-name stdataclaimsdev `
   --container-name curated `
@@ -275,6 +292,14 @@ az storage blob list `
   --container-name rejected `
   --auth-mode login `
   -o table
+
+# Reads your pipeline's run history and shows what each run produced. (Open network access, and grant yourself Table Contributor role on the storage account)
+az storage entity query `
+  --account-name sthostclaimsdev `
+  --table-name ClaimsIngestionHubInstances `
+  --auth-mode login `
+  --query "items[].{Instance:PartitionKey, Status:RuntimeStatus, Created:CreatedTime, Completed:CompletedTime, Updated:LastUpdatedTime, Orchestrator:Name, ExecutionId:ExecutionId, Input:Input, Output:Output}" `
+  -o json
 ```
 
 ### 8.7 Teardown

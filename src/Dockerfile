@@ -19,7 +19,7 @@ COPY --chown=root:root . /home/site/wwwroot/
 RUN rm -f /home/site/wwwroot/requirements.txt /home/site/wwwroot/Dockerfile
 
 
-# Fail the build early if shared modules or function_app have syntax/import errors
+# Fail the build early if shared modules or function_app have syntax/import errors.
 RUN DOCUMENT_INTELLIGENCE_ENDPOINT="https://azure.com" \
     DATA_STORAGE_BLOB_ENDPOINT="https://windows.net" \
     KEY_VAULT_URI="https://azure.net" \
@@ -27,3 +27,14 @@ RUN DOCUMENT_INTELLIGENCE_ENDPOINT="https://azure.com" \
     CURATED_CONTAINER="curated" \
     REJECTED_CONTAINER="rejected" \
     python -c "import function_app, shared.validator, shared.storage_client, shared.pdf_parser; print('Imports OK')"
+
+# Listen on an unprivileged port and run as a non-root user
+ENV ASPNETCORE_URLS=http://+:8080
+
+RUN groupadd --system app \
+    && useradd --system --gid app --create-home --home-dir /home/app app \
+    && chown -R app:app /azure-functions-host
+
+ENV HOME=/home/app
+EXPOSE 8080
+USER app    
