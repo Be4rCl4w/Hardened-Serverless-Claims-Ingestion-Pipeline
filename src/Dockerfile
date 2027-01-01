@@ -31,10 +31,10 @@ RUN DOCUMENT_INTELLIGENCE_ENDPOINT="https://azure.com" \
 # Listen on an unprivileged port and run as a non-root user
 ENV ASPNETCORE_URLS=http://+:8080
 
-RUN groupadd --system app \
-    && useradd --system --gid app --create-home --home-dir /home/app app \
-    && chown -R app:app /azure-functions-host
+RUN groupadd --system funcuser \
+    && useradd --system --gid funcuser --create-home --home-dir /home/funcuser funcuser \
+    && chown -R funcuser:funcuser /azure-functions-host
 
-ENV HOME=/home/app
+ENV HOME=/home/funcuser
 EXPOSE 8080
-USER app    
+USER funcuser
