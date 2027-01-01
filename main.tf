@@ -504,6 +504,7 @@ resource "azurerm_role_assignment" "app_data_quarantine_read" {
 
 # 2. Read/write on curated and rejected only (scoped by container name via ABAC)
 resource "azurerm_role_assignment" "app_data_outputs_rw" {
+  for_each             = toset(local.data_output_containers)
   scope                = azurerm_storage_account.data.id
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = local.runtime_principal_id
@@ -511,18 +512,19 @@ resource "azurerm_role_assignment" "app_data_outputs_rw" {
   condition_version    = "2.0"
   condition            = <<-EOT
     (
-      !(
-        ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'}
-        OR ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write'}
-        OR ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete'}
+      (
+        !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'})
+        AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write'})
+        AND !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete'})
       )
       OR
       (
-        @Resource[Microsoft.Storage/storageAccounts/blobServices/containers:name] StringEqualsAnyInList [${join(",", [for c in local.data_output_containers : "'${c}'"])}]
+        @Resource[Microsoft.Storage/storageAccounts/blobServices/containers:name] StringEquals '${each.value}'
       )
     )
   EOT
 }
+
 
 resource "time_sleep" "rbac" {
   create_duration = "30s"
