@@ -622,7 +622,6 @@ resource "azurerm_container_app" "claims" {
     azurerm_private_endpoint.all,
     azurerm_private_dns_zone_virtual_network_link.claims,
     azurerm_private_dns_zone_virtual_network_link.workload_blob,
-    azurerm_storage_blob.host_secrets,
   ]
 }
 
